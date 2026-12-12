@@ -2,13 +2,11 @@
 # that is how the installer finds and replaces the version that is already installed.
 appId: app.mikroviewer
 productName: MikroViewer
+# electron-builder refuses to run without this. Nothing from Electron is downloaded or packed.
+electronVersion: 45.0.0
 directories:
   output: dist
   buildResources: build
-files:
-  - out/**
-  - package.json
-asar: true
 win:
   icon: build/icon.ico
   target: nsis
@@ -16,7 +14,7 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  # Only Electron's updater used it; the installer asks for elevation itself when it needs it.
+  # The installer asks for elevation itself when it needs it.
   packElevateHelper: false
   artifactName: MikroViewer-Setup-${version}.${ext}
 # Updates are downloaded from the releases of this repository (see rust/src/updater.rs).
@@ -25,9 +23,3 @@ publish:
   owner: dabhans
   repo: MikroViewer
   releaseType: release
-mac:
-  icon: build/icon.png
-  target: dmg
-linux:
-  icon: build/icon.png
-  target: AppImage
