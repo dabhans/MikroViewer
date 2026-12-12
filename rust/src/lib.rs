@@ -4,6 +4,7 @@ pub mod backend;
 pub mod devices;
 pub mod explain;
 pub mod format;
+pub mod instance;
 pub mod logs;
 pub mod profiles;
 pub mod routeros;

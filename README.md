@@ -133,17 +133,18 @@ Terms next to each other must all match. `OR`, `NOT` and parentheses work as usu
 
 ## Building from source
 
-Requires Node.js 22 or newer.
+The app is written in Rust, in the `rust` folder. Building it on Windows requires [Rust](https://rustup.rs) with the Visual Studio C++ build tools. Build and start it from that folder:
+
+```bash
+cd rust
+cargo run --release
+```
+
+The installer and the demo router also require Node.js 22 or newer. Build the installer and portable exe into `dist/`:
 
 ```bash
 npm install
 ```
-
-```bash
-npm run dev
-```
-
-Build the installer and portable exe into `dist/`:
 
 ```bash
 npm run dist
@@ -159,8 +160,12 @@ npm run mock
 
 Then add a router with address `127.0.0.1`, port `8728`, user `admin` and password `admin`. `--ros719` or `--ros6` simulates older RouterOS versions (ports inside the address fields). `--no-dns` lets the devices use an outside DNS server, so no domain names are shown, as in the screenshots.
 
+### The Electron version
+
+Versions up to 0.5.0 were built with Electron. Their source is still in `src` (`npm run dev` starts it); new releases are made from the Rust app. It starts in about half the time and uses about half the memory – see [the measurements](rust/bench/RESULTS.md).
+
 ## Contributing
 
-Bug reports and ideas are welcome as [issues](https://github.com/dabhans/MikroViewer/issues). Changes go in as pull requests against `main`: build and try them as described above – the demo router works if you don't have a MikroTik at hand – and run `npm run typecheck` before opening the pull request.
+Bug reports and ideas are welcome as [issues](https://github.com/dabhans/MikroViewer/issues). Changes go in as pull requests against `main`: build and try them as described above – the demo router works if you don't have a MikroTik at hand – and run `cargo test --release` in `rust` before opening the pull request.
 
 New versions are published by the maintainer ([RELEASING.md](RELEASING.md)).

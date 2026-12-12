@@ -339,7 +339,7 @@ pub fn about(ctx: &Context, p: &Palette, b: &Backend) -> bool {
                 ui.label("MikroViewer");
                 ui.end_row();
                 label_col(ui, p, "Version");
-                ui.label(format!("{} (native)", env!("CARGO_PKG_VERSION")));
+                ui.label(crate::updater::VERSION);
                 ui.end_row();
                 label_col(ui, p, "Updates");
                 ui.horizontal(|ui| {
@@ -352,19 +352,38 @@ pub fn about(ctx: &Context, p: &Palette, b: &Backend) -> bool {
                         UpdateStatus::Checking => {
                             ui.label(RichText::new("Checking…").color(p.muted));
                         }
-                        UpdateStatus::Available { version, url } => {
+                        UpdateStatus::Available { version } => {
                             ui.label(format!("Version {version} is available."));
-                            if primary(ui, p, "Open download page", true).clicked() {
-                                crate::backend::open_url(url);
+                            if crate::updater::installed() {
+                                if primary(ui, p, "Download and install", true).clicked() {
+                                    b.download_update();
+                                }
+                            } else if primary(ui, p, "Download", true).clicked() {
+                                crate::backend::open_url(&crate::updater::release_page(version));
+                            }
+                        }
+                        UpdateStatus::Downloading { done, .. } => {
+                            ui.add(egui::ProgressBar::new(*done).desired_width(180.0).desired_height(8.0).fill(p.accent));
+                            ui.label(format!("{:.0} %", done * 100.0));
+                        }
+                        UpdateStatus::Ready { version, .. } => {
+                            ui.label(format!("Version {version} is ready."));
+                            if primary(ui, p, "Restart and install", true).clicked() {
+                                b.request_restart();
+                                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                             }
                         }
                         UpdateStatus::None => {
                             ui.label("You have the latest version.");
                             check(ui, true);
                         }
-                        UpdateStatus::Error(e) => {
-                            ui.label(RichText::new(e).color(p.err));
-                            check(ui, true);
+                        UpdateStatus::Error { version, error } => {
+                            ui.label(RichText::new(error).color(p.err));
+                            if version.is_none() {
+                                check(ui, true);
+                            } else if button(ui, "Try again").clicked() {
+                                b.download_update();
+                            }
                         }
                         UpdateStatus::Idle => check(ui, true),
                     }

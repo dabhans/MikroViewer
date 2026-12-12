@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -62,6 +62,7 @@ pub struct Inner {
     /// Goes up whenever the profile list changes.
     profiles_version: AtomicU64,
     update: Mutex<UpdateStatus>,
+    restart: AtomicBool,
 }
 
 struct Host(Weak<Inner>);
@@ -134,7 +135,8 @@ fn validate(input: &ProfileInput) -> Result<ProfileInput, String> {
     Ok(ProfileInput { host, ..input.clone() })
 }
 
-/// The app's data folder: MIKROVIEWER_USER_DATA, or %APPDATA%\MikroViewer-rs.
+/// The app's data folder: MIKROVIEWER_USER_DATA, or %APPDATA%\MikroViewer, the folder the Electron
+/// version used. The files have the same format, so routers, settings and logs carry over.
 pub fn default_data_dir() -> PathBuf {
     if let Ok(d) = std::env::var("MIKROVIEWER_USER_DATA") {
         if !d.is_empty() {
@@ -142,7 +144,7 @@ pub fn default_data_dir() -> PathBuf {
         }
     }
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("MikroViewer-rs")
+    base.join("MikroViewer")
 }
 
 impl Backend {
@@ -159,6 +161,7 @@ impl Backend {
             repaint: Mutex::new(None),
             profiles_version: AtomicU64::new(0),
             update: Mutex::new(UpdateStatus::Idle),
+            restart: AtomicBool::new(false),
         });
         let b = Backend { rt, inner };
 
@@ -453,13 +456,68 @@ impl Backend {
     }
 
     pub fn check_for_updates(&self) {
-        *self.inner.update.lock() = UpdateStatus::Checking;
+        self.check_for_updates_after(Duration::ZERO);
+    }
+
+    pub fn check_for_updates_after(&self, delay: Duration) {
         let inner = self.inner.clone();
         std::thread::spawn(move || {
-            let s = crate::updater::check(env!("CARGO_PKG_VERSION"));
+            std::thread::sleep(delay);
+            {
+                let mut status = inner.update.lock();
+                if matches!(*status, UpdateStatus::Checking | UpdateStatus::Downloading { .. } | UpdateStatus::Ready { .. }) {
+                    return;
+                }
+                *status = UpdateStatus::Checking;
+            }
+            inner.repaint();
+            let s = crate::updater::check();
             *inner.update.lock() = s;
             inner.repaint();
         });
+    }
+
+    /// Downloads the version that was found (also after a failed download).
+    pub fn download_update(&self) {
+        let version = {
+            let mut status = self.inner.update.lock();
+            let version = match &*status {
+                UpdateStatus::Available { version } | UpdateStatus::Error { version: Some(version), .. } => version.clone(),
+                _ => return,
+            };
+            *status = UpdateStatus::Downloading { version: version.clone(), done: 0.0 };
+            version
+        };
+        let inner = self.inner.clone();
+        std::thread::spawn(move || {
+            let res = crate::updater::download(&version, |done| {
+                *inner.update.lock() = UpdateStatus::Downloading { version: version.clone(), done };
+                inner.repaint();
+            });
+            *inner.update.lock() = match res {
+                Ok(installer) => UpdateStatus::Ready { version, installer },
+                Err(error) => UpdateStatus::Error { version: Some(version), error },
+            };
+            inner.repaint();
+        });
+    }
+
+    /// Installs a downloaded update. Called after the window has closed and the logs are written.
+    pub fn install_update(&self, restart: bool) {
+        if let UpdateStatus::Ready { installer, .. } = self.update_status() {
+            if let Err(e) = crate::updater::run_installer(&installer, restart) {
+                eprintln!("Could not start the installer: {e}");
+            }
+        }
+    }
+
+    /// Set by "Restart and install": the new version starts after the update.
+    pub fn request_restart(&self) {
+        self.inner.restart.store(true, Ordering::SeqCst);
+    }
+
+    pub fn restart_requested(&self) -> bool {
+        self.inner.restart.load(Ordering::SeqCst)
     }
 
     /// Stops the sessions and writes what is left of the logs.
