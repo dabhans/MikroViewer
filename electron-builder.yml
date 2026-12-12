@@ -1,3 +1,5 @@
+# Packs the Rust app into the installer (scripts/dist.mjs). appId and productName must stay the same:
+# that is how the installer finds and replaces the version that is already installed.
 appId: app.mikroviewer
 productName: MikroViewer
 directories:
@@ -8,18 +10,16 @@ files:
   - package.json
 asar: true
 win:
-  icon: build/icon.png
-  target:
-    - nsis
-    - portable
+  icon: build/icon.ico
+  target: nsis
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  # Only Electron's updater used it; the installer asks for elevation itself when it needs it.
+  packElevateHelper: false
   artifactName: MikroViewer-Setup-${version}.${ext}
-portable:
-  artifactName: MikroViewer-${version}-portable.${ext}
-# Updates are downloaded from the releases of this repository (see src/main/updater.ts).
+# Updates are downloaded from the releases of this repository (see rust/src/updater.rs).
 publish:
   provider: github
   owner: dabhans

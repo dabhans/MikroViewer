@@ -6,8 +6,7 @@
 //   npm run release
 //
 // The version's commit and tag are pushed first, so the release points at the code it was built
-// from. The release is created as a draft and published at the end: electron-builder uploads the
-// installer and the portable exe in parallel, and both would otherwise try to create it.
+// from. The release is created as a draft and published at the end, once all its files are there.
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -78,12 +77,14 @@ execFileSync('git', ['-c', 'credential.helper=', '-c', `credential.helper=${help
 if (!existing) ghRun(['release', 'create', tag, '--repo', repo, '--draft', '--verify-tag', '--title', `MikroViewer ${version}`, '--generate-notes'])
 console.log(`Publishing MikroViewer ${version} to ${repo}…`)
 
-const run = (args, env = {}) => {
-  const r = spawnSync(`npx ${args.join(' ')}`, { stdio: 'inherit', shell: true, env: { ...process.env, ...env } })
-  if (r.status !== 0) process.exit(r.status ?? 1)
+const r = spawnSync(process.execPath, ['scripts/dist.mjs', '--publish'], { stdio: 'inherit', env: { ...process.env, GH_TOKEN: token } })
+if (r.status !== 0) process.exit(r.status ?? 1)
+ghRun(['release', 'upload', tag, `dist/MikroViewer-${version}-portable.exe`, '--repo', repo, '--clobber'])
+
+const assets = JSON.parse(ghRun(['release', 'view', tag, '--repo', repo, '--json', 'assets'])).assets.map((a) => a.name)
+for (const name of ['latest.yml', `MikroViewer-Setup-${version}.exe`, `MikroViewer-${version}-portable.exe`]) {
+  if (!assets.includes(name)) fail(`${name} is missing from the release. It is still a draft.`)
 }
-run(['electron-vite', 'build'])
-run(['electron-builder', '--win', '--publish', 'always'], { GH_TOKEN: token })
 
 ghRun(['release', 'edit', tag, '--repo', repo, '--draft=false', '--latest'])
 console.log(`Done – https://github.com/${repo}/releases/tag/${tag}`)

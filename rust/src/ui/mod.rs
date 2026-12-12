@@ -388,7 +388,7 @@ impl App {
         }
         let (r, resp) = item(ui, false, true);
         ui.painter().text(pos2(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, "About", regular(12.5), p.nav_text);
-        if matches!(self.b.update_status(), UpdateStatus::Available { .. }) {
+        if matches!(self.b.update_status(), UpdateStatus::Available { .. } | UpdateStatus::Ready { .. }) {
             let g = ui.painter().layout_no_wrap("Update".into(), bold(10.5), Color32::WHITE);
             let badge = Rect::from_min_size(pos2(r.left() + 62.0, r.center().y - 8.0), vec2(g.size().x + 12.0, 16.0));
             ui.painter().rect_filled(badge, 2.0, p.nav_active);

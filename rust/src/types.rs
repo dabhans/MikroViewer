@@ -514,6 +514,11 @@ pub enum UpdateStatus {
     Idle,
     Checking,
     None,
-    Available { version: String, url: String },
-    Error(String),
+    Available { version: String },
+    /// `done` is 0 to 1.
+    Downloading { version: String, done: f32 },
+    /// Downloaded and verified; installed on restart, or when the program closes.
+    Ready { version: String, installer: std::path::PathBuf },
+    /// With a version, its download failed and can be tried again.
+    Error { version: Option<String>, error: String },
 }

@@ -1,7 +1,7 @@
 // Stores router profiles locally in the user's app data folder (routers.json, the same layout as
 // the Electron version). Passwords are encrypted with Windows DPAPI for the signed-in user and
-// stored with a "dpapi:" prefix. The Electron version's passwords (encrypted with Chromium's
-// safeStorage) can't be read here: such a router asks for its password again.
+// stored with a "dpapi:" prefix. Passwords saved by the Electron version (encrypted with Chromium's
+// safeStorage) are read with its key and left as they are, so that version can still use them.
 
 use std::collections::HashMap;
 use std::fs;
@@ -40,6 +40,8 @@ const DPAPI_PREFIX: &str = "dpapi:";
 pub struct ProfileStore {
     file: PathBuf,
     routers: Vec<StoredRouter>,
+    /// The key of the Electron version's passwords, if it has been used in this folder.
+    electron_key: Option<Vec<u8>>,
     /// Used when the OS offers no encryption – the password is then only kept in memory.
     memory_passwords: HashMap<String, String>,
 }
@@ -56,7 +58,8 @@ impl ProfileStore {
             },
             Err(_) => Vec::new(),
         };
-        ProfileStore { file, routers, memory_passwords: HashMap::new() }
+        let electron_key = file.parent().and_then(|dir| electron::key(&dir.join("Local State")));
+        ProfileStore { file, routers, electron_key, memory_passwords: HashMap::new() }
     }
 
     fn persist(&self) {
@@ -67,7 +70,11 @@ impl ProfileStore {
     }
 
     fn has_password(&self, r: &StoredRouter) -> bool {
-        r.password.as_deref().is_some_and(|p| p.starts_with(DPAPI_PREFIX)) || self.memory_passwords.contains_key(&r.id)
+        r.password.as_deref().is_some_and(|p| p.starts_with(DPAPI_PREFIX) || self.electron_password(p).is_some()) || self.memory_passwords.contains_key(&r.id)
+    }
+
+    fn electron_password(&self, stored: &str) -> Option<String> {
+        electron::decrypt(self.electron_key.as_deref()?, stored)
     }
 
     fn to_profile(&self, r: &StoredRouter) -> RouterProfile {
@@ -93,8 +100,12 @@ impl ProfileStore {
     }
 
     pub fn get_password(&self, id: &str) -> String {
-        if let Some(enc) = self.get(id).and_then(|r| r.password.as_deref()).and_then(|p| p.strip_prefix(DPAPI_PREFIX)) {
-            if let Some(p) = dpapi::decrypt(enc) {
+        if let Some(stored) = self.get(id).and_then(|r| r.password.as_deref()) {
+            let password = match stored.strip_prefix(DPAPI_PREFIX) {
+                Some(enc) => dpapi::decrypt(enc),
+                None => self.electron_password(stored),
+            };
+            if let Some(p) = password {
                 return p;
             }
             eprintln!("Could not decrypt the password of router {id}");
@@ -162,7 +173,50 @@ impl ProfileStore {
     }
 }
 
-mod b64 {
+/// The Electron version's passwords: base64 of "v10", a 12-byte nonce and AES-256-GCM data. The key
+/// is in Chromium's "Local State" file, itself encrypted with DPAPI for the signed-in user.
+mod electron {
+    use std::path::Path;
+
+    use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+
+    use super::{b64, dpapi};
+
+    pub fn key(local_state: &Path) -> Option<Vec<u8>> {
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(local_state).ok()?).ok()?;
+        let wrapped = b64::decode(v.get("os_crypt")?.get("encrypted_key")?.as_str()?)?;
+        dpapi::unprotect(wrapped.strip_prefix(b"DPAPI")?)
+    }
+
+    pub fn decrypt(key: &[u8], stored: &str) -> Option<String> {
+        let data = b64::decode(stored)?;
+        let (nonce, sealed) = data.strip_prefix(b"v10")?.split_at_checked(NONCE_LEN)?;
+        let key = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key).ok()?);
+        let mut sealed = sealed.to_vec();
+        let plain = key.open_in_place(Nonce::try_assume_unique_for_key(nonce).ok()?, Aad::empty(), &mut sealed).ok()?;
+        String::from_utf8(plain.to_vec()).ok()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn reads_v10_passwords() {
+            let key = [7u8; 32];
+            let nonce = [3u8; NONCE_LEN];
+            let mut data = "sécret".as_bytes().to_vec();
+            let k = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key).unwrap());
+            k.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut data).unwrap();
+            let stored = b64::encode(&[b"v10".as_slice(), &nonce, &data].concat());
+            assert_eq!(decrypt(&key, &stored).as_deref(), Some("sécret"));
+            assert_eq!(decrypt(&[8u8; 32], &stored), None);
+            assert_eq!(decrypt(&key, "djEw"), None);
+        }
+    }
+}
+
+pub(crate) mod b64 {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     pub fn encode(data: &[u8]) -> String {
@@ -224,8 +278,11 @@ mod dpapi {
     }
 
     pub fn decrypt(b64: &str) -> Option<String> {
-        let data = super::b64::decode(b64)?;
-        let input = blob(&data);
+        String::from_utf8(unprotect(&super::b64::decode(b64)?)?).ok()
+    }
+
+    pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
+        let input = blob(data);
         let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
         let ok = unsafe {
             CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
@@ -233,7 +290,7 @@ mod dpapi {
         if ok == 0 {
             return None;
         }
-        String::from_utf8(unsafe { take(out) }).ok()
+        Some(unsafe { take(out) })
     }
 }
 
@@ -243,6 +300,9 @@ mod dpapi {
         None
     }
     pub fn decrypt(_b64: &str) -> Option<String> {
+        None
+    }
+    pub fn unprotect(_data: &[u8]) -> Option<Vec<u8>> {
         None
     }
 }
