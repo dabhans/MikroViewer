@@ -2,7 +2,7 @@
 //
 //   mv-bench setup <data-dir> <port>[:tls] ...   creates router profiles for the mock routers (admin/admin)
 //   mv-bench gen <dir> <records> <lines>         writes test log files (7 days) and firewall lines (lines.txt)
-//   mv-bench run <dir>                           times the backend on them; the TypeScript version runs the same
+//   mv-bench run <dir>                           times the backend on them
 //   mv-bench headless <data-dir> <seconds>       runs only the backend (no window), to measure its CPU and memory
 
 use std::path::{Path, PathBuf};

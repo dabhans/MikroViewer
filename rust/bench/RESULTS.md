@@ -16,7 +16,7 @@ side by side on a hidden desktop with equally large windows, connected to the sa
 CPU and memory are averages of three 60 s runs after 30 s of warm-up. Adding up the plain working sets
 gives 93 MB and about 1,140 MB, but that counts memory Electron's processes share several times.
 
-Backend (`mv-bench run` vs `bench.ts` in Node 24, 1 million log records, 362 MB):
+Backend (`mv-bench run` vs the Electron version's TypeScript code in Node 24, 1 million log records, 362 MB):
 
 | | Rust | TypeScript |
 |---|---|---|
@@ -25,7 +25,11 @@ Backend (`mv-bench run` vs `bench.ts` in Node 24, 1 million log records, 362 MB)
 | Parse 200,000 firewall lines | 0.14 s | 0.25 s |
 | "What happened" text for 100,000 records | 0.15 s | 0.18 s |
 
+The Electron version's source, and `bench.ts` that timed its backend, are in the repository up to the tag `v0.6.0`.
+
 ## Run it again
+
+The Electron app is 0.5.0 from the releases.
 
 1. Start two mock routers: `node scripts/mock-router.mjs --port 18728` and `--port 18729 --name branch-office`.
 2. Create the routers for Rust: `mv-bench setup <dir> 18728 18729`.
