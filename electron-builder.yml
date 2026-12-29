@@ -2,6 +2,8 @@
 # that is how the installer finds and replaces the version that is already installed.
 appId: app.mikroviewer
 productName: MikroViewer
+# Blank on purpose: without it, electron-builder writes a copyright line of its own.
+copyright: ""
 # electron-builder refuses to run without this. Nothing from Electron is downloaded or packed.
 electronVersion: 45.0.0
 directories:

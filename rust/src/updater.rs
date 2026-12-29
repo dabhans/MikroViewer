@@ -49,8 +49,15 @@ fn friendly(e: ureq::Error) -> String {
     }
 }
 
+/// An HTTPS request. ureq uses the process' crypto provider: ring, as the router connections do.
+#[allow(deprecated)] // Only means ring has no post-quantum key exchange.
+fn get(url: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    ureq::get(url).header("User-Agent", "MikroViewer").call().map_err(friendly)
+}
+
 fn get_text(url: &str) -> Result<String, String> {
-    let mut res = ureq::get(url).header("User-Agent", "MikroViewer").call().map_err(friendly)?;
+    let mut res = get(url)?;
     res.body_mut().read_to_string().map_err(|e| format!("Unexpected answer from GitHub: {e}"))
 }
 
@@ -119,7 +126,7 @@ pub fn download(version: &str, mut progress: impl FnMut(f32)) -> Result<PathBuf,
 }
 
 fn fetch(url: &str, path: &Path, sha512: &str, progress: &mut impl FnMut(f32)) -> Result<(), String> {
-    let mut res = ureq::get(url).header("User-Agent", "MikroViewer").call().map_err(friendly)?;
+    let mut res = get(url)?;
     let total = res.body().content_length().unwrap_or(0);
     let mut body = res.body_mut().as_reader().take(MAX_INSTALLER);
     let mut file = std::fs::File::create(path).map_err(|e| format!("Could not save the update: {e}"))?;

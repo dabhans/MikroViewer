@@ -9,6 +9,7 @@
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -20,14 +21,24 @@ const run = (command, cwd) => {
   if (r.status !== 0) process.exit(r.status ?? 1)
 }
 
-// From rust/, so that rust/.cargo/config.toml applies.
-run('cargo build --release --locked --bin mikroviewer', path.join(root, 'rust'))
+// Rust puts source paths in the exe; this takes the user's folder out of them.
+const home = os.homedir()
+const cargoHome = process.env.CARGO_HOME ?? path.join(home, '.cargo')
+const remap = [[home, '~'], [cargoHome, 'cargo']].map(([from, to]) => `'--remap-path-prefix=${from}=${to}'`)
+const config = `target.x86_64-pc-windows-msvc.rustflags=[${remap.join(',')}]`
+
+// From rust/, so that rust/.cargo/config.toml applies as well.
+run(`cargo build --release --locked --bin mikroviewer --config "${config}"`, path.join(root, 'rust'))
 
 const exe = path.join(root, 'rust', 'target', 'release', 'mikroviewer.exe')
 const app = path.join(root, 'dist', 'app')
 fs.rmSync(app, { recursive: true, force: true })
 fs.mkdirSync(app, { recursive: true })
 fs.copyFileSync(exe, path.join(app, 'MikroViewer.exe'))
+if (fs.readFileSync(exe).toString('latin1').toLowerCase().includes(home.toLowerCase())) {
+  console.error('The exe contains the path of the user folder.')
+  process.exit(1)
+}
 
 // The program is a single exe, so the portable version is just a copy of it.
 fs.copyFileSync(exe, path.join(root, 'dist', `MikroViewer-${version}-portable.exe`))

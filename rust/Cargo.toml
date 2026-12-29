@@ -20,7 +20,7 @@ sha2 = "0.11.3"
 socket2 = { version = "0.6.7", features = ["all"] }
 tokio = { version = "1.54.2", features = ["full"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
-ureq = "3.6.0"
+ureq = { version = "3.6.0", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 windows-sys = { version = "0.101.0", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_Globalization", "Win32_System_Memory", "Win32_UI_Shell", "Win32_System_Threading", "Win32_Security", "Win32_UI_WindowsAndMessaging"] }
 
