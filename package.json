@@ -1,7 +1,7 @@
 {
   "name": "mikroviewer",
   "productName": "MikroViewer",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Live monitoring of MikroTik routers – runs locally, no server",
   "private": true,
   "scripts": {
