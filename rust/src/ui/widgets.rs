@@ -79,17 +79,26 @@ pub fn search_box(ui: &mut Ui, p: &Palette, text: &mut String, width: f32) -> Re
     input(ui, p, text, "Search", width, false)
 }
 
-pub fn input(ui: &mut Ui, p: &Palette, text: &mut String, hint: &str, width: f32, invalid: bool) -> Response {
-    let frame = Frame::new()
+fn input_frame(ui: &Ui, p: &Palette, invalid: bool) -> Frame {
+    // A line lower than the field needs a larger margin: egui puts spare height below the text.
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let font = ui.style().override_font_id.clone().unwrap_or(font);
+    let line = ui.ctx().fonts_mut(|f| f.row_height(&font));
+    let margin = ((ui.spacing().interact_size.y - line) / 2.0 - 1.0).round().max(4.0);
+    Frame::new()
         .fill(p.input_bg)
         .stroke(Stroke::new(1.0, if invalid { p.err } else { p.input_border }))
-        .inner_margin(Margin::symmetric(6, 4))
-        .corner_radius(CornerRadius::same(1));
+        .inner_margin(Margin::symmetric(6, margin as i8))
+        .corner_radius(CornerRadius::same(1))
+}
+
+pub fn input(ui: &mut Ui, p: &Palette, text: &mut String, hint: &str, width: f32, invalid: bool) -> Response {
+    let frame = input_frame(ui, p, invalid);
     ui.add(egui::TextEdit::singleline(text).hint_text(RichText::new(hint).color(p.placeholder)).desired_width(width).frame(frame))
 }
 
 pub fn password_input(ui: &mut Ui, p: &Palette, text: &mut String, hint: &str, width: f32) -> Response {
-    let frame = Frame::new().fill(p.input_bg).stroke(Stroke::new(1.0, p.input_border)).inner_margin(Margin::symmetric(6, 4)).corner_radius(CornerRadius::same(1));
+    let frame = input_frame(ui, p, false);
     ui.add(egui::TextEdit::singleline(text).password(true).hint_text(RichText::new(hint).color(p.placeholder)).desired_width(width).frame(frame))
 }
 
@@ -247,4 +256,50 @@ pub fn close_button(ui: &mut Ui, p: &Palette) -> Response {
 /// Copies text to the clipboard.
 pub fn copy(ui: &Ui, text: impl Into<String>) {
     ui.ctx().copy_text(text.into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How far the middle of the capitals is above (-) or below (+) the middle of the field.
+    fn offset(mono: bool, value: &str, hint: &str) -> f32 {
+        let ctx = egui::Context::default();
+        super::super::theme::install_fonts(&ctx);
+        super::super::theme::apply(&ctx, crate::types::Theme::Light);
+        let mut field = egui::Rect::NOTHING;
+        let mut text = value.to_string();
+        let mut shapes = Vec::new();
+        for _ in 0..3 {
+            let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if mono {
+                    ui.style_mut().override_font_id = Some(egui::FontId::monospace(12.0));
+                }
+                let p = super::super::theme::palette(crate::types::Theme::Light);
+                field = input(ui, p, &mut text, hint, 300.0, false).rect;
+            });
+            shapes = out.shapes;
+        }
+        fn find(s: &egui::Shape, out: &mut Vec<egui::Rect>) {
+            match s {
+                egui::Shape::Text(t) if !t.galley.text().is_empty() => out.push(t.galley.mesh_bounds.translate(t.pos.to_vec2())),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| find(s, out)),
+                _ => {}
+            }
+        }
+        let mut ink = Vec::new();
+        shapes.iter().for_each(|s| find(&s.shape, &mut ink));
+        ink[0].center().y - field.center().y
+    }
+
+    #[test]
+    fn text_is_centered() {
+        for mono in [false, true] {
+            for (v, h) in [("HHH", ""), ("", "HHH")] {
+                let off = offset(mono, v, h);
+                println!("mono {mono}, value {v:?}, hint {h:?}: {off}");
+                assert!(off.abs() <= 1.0, "text is {off} from the middle (monospace {mono}, value {v:?}, hint {h:?})");
+            }
+        }
+    }
 }

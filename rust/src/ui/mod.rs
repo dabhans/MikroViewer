@@ -283,7 +283,10 @@ impl App {
             (r, resp)
         };
 
-        let bottom_h = 2.0 * 28.0 + 9.0;
+        // Footer: a line, then Settings and About with the same space above and below.
+        let foot_pad = 6.0;
+        let bottom_h = 1.0 + 2.0 * 28.0 + 2.0 * foot_pad;
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let scroll_h = ui.available_height() - bottom_h;
         ui.allocate_ui(vec2(w, scroll_h), |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -376,11 +379,9 @@ impl App {
             });
         });
 
-        // Footer: Settings and About.
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        ui.add_space(4.0);
         let (line, _) = ui.allocate_exact_size(vec2(w, 1.0), Sense::hover());
         ui.painter().hline(line.x_range(), line.center().y, Stroke::new(1.0, p.nav_hover));
+        ui.add_space(foot_pad);
         let (r, resp) = item(ui, false, true);
         ui.painter().text(pos2(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, "Settings", regular(12.5), p.nav_text);
         if resp.clicked() {

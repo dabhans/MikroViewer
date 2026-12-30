@@ -1,7 +1,7 @@
 // Plain admin-console look: dark navigation, dense grid tables. Light and dark theme, with the
 // colours of the Electron version's styles.css.
 
-use egui::{Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke, TextStyle, Visuals};
+use egui::{Color32, CornerRadius, FontData, FontTweak, FontDefinitions, FontFamily, FontId, Stroke, TextStyle, Visuals};
 
 use crate::types::Theme;
 
@@ -187,19 +187,20 @@ pub const BOLD: &str = "bold";
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     let dir = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_else(|| "C:\\Windows".into()).join("Fonts");
-    let mut load = |name: &str, file: &str| -> bool {
+    let mut load = |name: &str, file: &str, down: f32| -> bool {
         match std::fs::read(dir.join(file)) {
             Ok(bytes) => {
-                fonts.font_data.insert(name.to_string(), std::sync::Arc::new(FontData::from_owned(bytes)));
+                fonts.font_data.insert(name.to_string(), std::sync::Arc::new(FontData::from_owned(bytes).tweak(FontTweak { y_offset_factor: down, ..Default::default() })));
                 true
             }
             Err(_) => false,
         }
     };
-    let ui = load("segoe", "segoeui.ttf");
-    let semi = load("segoe-semibold", "seguisb.ttf");
-    let mono = load("consolas", "consola.ttf");
-    let symbols = load("segoe-symbol", "seguisym.ttf");
+    let ui = load("segoe", "segoeui.ttf", 0.0);
+    let semi = load("segoe-semibold", "seguisb.ttf", 0.0);
+    // Consolas' letters sit above the middle of its line.
+    let mono = load("consolas", "consola.ttf", 0.16);
+    let symbols = load("segoe-symbol", "seguisym.ttf", 0.0);
     let fallback: Vec<String> = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     let mut prop = Vec::new();
     if ui {
