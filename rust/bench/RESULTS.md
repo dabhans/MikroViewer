@@ -29,7 +29,8 @@ The Electron version's source, and `bench.ts` that timed its backend, are in the
 
 ## Run it again
 
-The Electron app is 0.5.0 from the releases.
+The Electron app is 0.5.0, which is no longer in the releases. Build it from its tag: `git checkout v0.5.0`,
+`npm install` and `npm run dist:dir`. The app is then in `dist/win-unpacked`.
 
 1. Start two mock routers: `node scripts/mock-router.mjs --port 18728` and `--port 18729 --name branch-office`.
 2. Create the routers for Rust: `mv-bench setup <dir> 18728 18729`.
